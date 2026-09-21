@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "felipe.zerotier",
+  "name": "ZeroTier",
+  "version": "0.1.0",
+  "author": "felipe",
+  "license": "MIT",
+  "description": "ZeroTier status in the Omarchy bar: node ID, joined networks, status, assigned IPs, copy IP, join and leave networks. Similar to the Windows tray client.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "activation": "on-demand",
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "ZeroTier",
+    "description": "Browse ZeroTier networks, copy IPs, join and leave networks",
+    "category": "Network",
+    "aliases": ["zerotier", "vpn", "network"],
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "refreshIntervalSec": 15
+    },
+    "schema": [
+      {
+        "key": "refreshIntervalSec",
+        "type": "integer",
+        "label": "Refresh interval (seconds)",
+        "min": 3,
+        "max": 3600,
+        "step": 1,
+        "defaultValue": 15
+      }
+    ]
+  }
+}
