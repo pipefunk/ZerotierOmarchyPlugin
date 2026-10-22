@@ -5,7 +5,7 @@ Bar widget that shows your ZeroTier node and networks, like the Windows tray cli
 - Icon in the bar (dimmed when offline / no network connected), tooltip with a summary
 - Popup: node ID and status, every joined network with its status and assigned IPs
 - Click an IP, network ID or node ID to copy it (needs `wl-clipboard`)
-- Join a network by ID, leave a network
+- Join a network by ID, leave a network, or disconnect without leaving (`allowManaged=0`: keeps the network joined but stops applying its IPs and routes)
 - Auto-refresh (default 15 s, configurable) and on open; `r` refreshes
 
 ## Install

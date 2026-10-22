@@ -32,7 +32,7 @@ Panel {
 
     readonly property int okCount: {
         var n = 0;
-        for (var i = 0; i < networks.length; i++) if (networks[i].status === "OK") n++;
+        for (var i = 0; i < networks.length; i++) if (networks[i].status === "OK" && networks[i].allowManaged !== false) n++;
         return n;
     }
     readonly property bool connected: errorText === "" && nodeStatus !== "OFFLINE" && okCount > 0
@@ -67,7 +67,7 @@ Panel {
             var info = JSON.parse(parts[0]);
             var nets = JSON.parse(parts[1]);
             root.nodeId = info.address || "";
-            root.nodeStatus = info.online || "OFFLINE";
+            root.nodeStatus = info.online === true ? "ONLINE" : (info.online === false || !info.online) ? "OFFLINE" : String(info.online);
             root.version = info.version || "";
             nets.sort(function (a, b) { return (a.name || a.id).localeCompare(b.name || b.id); });
             root.networks = nets;
@@ -93,13 +93,15 @@ Panel {
         flash("Copied " + text);
     }
 
-    function statusColor(s) {
+    function statusColor(s, enabled) {
+        if (enabled === false) return root.muted;
         if (s === "OK") return Color.accent;
         if (s === "ACCESS_DENIED" || s === "NOT_FOUND" || s === "PORT_ERROR" || s === "CLIENT_TOO_OLD")
             return Color.urgent;
         return root.muted;
     }
-    function statusLabel(s) {
+    function statusLabel(s, enabled) {
+        if (enabled === false) return "Disconnected";
         if (s === "OK") return "Connected";
         if (s === "REQUESTING_CONFIGURATION") return "Requesting…";
         if (s === "ACCESS_DENIED") return "Not authorized";
@@ -257,14 +259,13 @@ Panel {
 
                         Item {
                             width: parent.width
-                            implicitHeight: Math.max(nameCol.implicitHeight, leaveBtn.implicitHeight)
+                            implicitHeight: nameCol.implicitHeight
                             height: implicitHeight
 
                             Column {
                                 id: nameCol
                                 anchors.left: parent.left
-                                anchors.right: leaveBtn.left
-                                anchors.rightMargin: Style.space(6)
+                                anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: Style.space(1)
                                 Row {
@@ -274,7 +275,7 @@ Panel {
                                         width: Style.space(8)
                                         height: width
                                         radius: width / 2
-                                        color: root.statusColor(net.modelData.status)
+                                        color: root.statusColor(net.modelData.status, net.modelData.allowManaged)
                                     }
                                     Text {
                                         text: net.modelData.name && net.modelData.name !== ""
@@ -286,8 +287,8 @@ Panel {
                                     }
                                     Text {
                                         anchors.baseline: parent.children[1].baseline
-                                        text: root.statusLabel(net.modelData.status)
-                                        color: root.statusColor(net.modelData.status)
+                                        text: root.statusLabel(net.modelData.status, net.modelData.allowManaged)
+                                        color: root.statusColor(net.modelData.status, net.modelData.allowManaged)
                                         font.family: root.fontFamily
                                         font.pixelSize: Style.font.caption
                                     }
@@ -305,15 +306,6 @@ Panel {
                                     }
                                 }
                             }
-                            Button {
-                                id: leaveBtn
-                                anchors.right: parent.right
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "Leave"
-                                fontFamily: root.fontFamily
-                                enabled: !root.busy
-                                onClicked: root.runAction(["leave", net.modelData.id], "Left " + net.modelData.id)
-                            }
                         }
 
                         Repeater {
@@ -329,6 +321,32 @@ Panel {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: root.copy(root.ipOnly(parent.modelData))
+                                }
+                            }
+                        }
+
+                        Item {
+                            width: parent.width
+                            height: btns.implicitHeight
+                            Row {
+                                id: btns
+                                anchors.right: parent.right
+                                spacing: Style.space(6)
+                                Button {
+                                    text: net.modelData.allowManaged === false ? "Connect" : "Disconnect"
+                                    fontFamily: root.fontFamily
+                                    enabled: !root.busy
+                                    onClicked: {
+                                        var on = net.modelData.allowManaged === false;
+                                        root.runAction(["set", net.modelData.id, "allowManaged=" + (on ? "1" : "0")],
+                                            (on ? "Connected " : "Disconnected ") + net.modelData.id);
+                                    }
+                                }
+                                Button {
+                                    text: "Leave"
+                                    fontFamily: root.fontFamily
+                                    enabled: !root.busy
+                                    onClicked: root.runAction(["leave", net.modelData.id], "Left " + net.modelData.id)
                                 }
                             }
                         }
