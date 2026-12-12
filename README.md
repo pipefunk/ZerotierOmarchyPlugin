@@ -31,7 +31,7 @@ omarchy bar move io.github.pipefunk.zerotier --section right
 
 The plugin folder name must match the id in `manifest.json` (`io.github.pipefunk.zerotier`).
 
-If you use a custom bar plugin (e.g. `felipe.bar`), add `{ "id": "io.github.pipefunk.zerotier" }`
+If you use a custom bar plugin (e.g. `yourname.bar`), add `{ "id": "io.github.pipefunk.zerotier" }`
 to its layout in `~/.config/omarchy/shell.json` if `omarchy bar move` doesn't apply.
 
 ## Uninstall
