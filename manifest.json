@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "id": "felipe.zerotier",
+  "id": "io.github.pipefunk.zerotier",
   "name": "ZeroTier",
   "version": "0.1.0",
   "author": "felipe",

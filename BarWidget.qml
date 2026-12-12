@@ -7,7 +7,7 @@ import qs.Ui
 // offline / has no connected network, and toggles the popup in Panel.qml.
 BarWidget {
     id: root
-    moduleName: "felipe.zerotier"
+    moduleName: "io.github.pipefunk.zerotier"
 
     implicitWidth: button.implicitWidth
     implicitHeight: button.implicitHeight

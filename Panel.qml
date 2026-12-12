@@ -10,8 +10,8 @@ import qs.Ui
 // (see README: ~/.zeroTierOneAuthToken).
 Panel {
     id: root
-    moduleName: "felipe.zerotier"
-    ipcTarget: "felipe.zerotier"
+    moduleName: "io.github.pipefunk.zerotier"
+    ipcTarget: "io.github.pipefunk.zerotier"
     manageIpc: false
 
     property var anchorItem: null

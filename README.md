@@ -18,17 +18,31 @@ Bar widget that shows your ZeroTier node and networks, like the Windows tray cli
 
 # 2. Install the plugin
 omarchy plugin add https://github.com/pipefunk/ZerotierOmarchyPlugin.git   # or symlink this folder:
-ln -s "$PWD" ~/.config/omarchy/plugins/felipe.zerotier
+ln -s "$PWD" ~/.config/omarchy/plugins/io.github.pipefunk.zerotier
 
 omarchy-shell shell rescanPlugins
-omarchy plugin enable felipe.zerotier
-omarchy bar move felipe.zerotier --section right
+omarchy plugin enable io.github.pipefunk.zerotier
+omarchy bar move io.github.pipefunk.zerotier --section right
 ```
 
-The plugin folder name must match the id in `manifest.json` (`felipe.zerotier`).
+The plugin folder name must match the id in `manifest.json` (`io.github.pipefunk.zerotier`).
 
-If you use a custom bar plugin (e.g. `felipe.bar`), add `{ "id": "felipe.zerotier" }`
+If you use a custom bar plugin (e.g. `felipe.bar`), add `{ "id": "io.github.pipefunk.zerotier" }`
 to its layout in `~/.config/omarchy/shell.json` if `omarchy bar move` doesn't apply.
+
+## Uninstall
+
+```bash
+omarchy plugin disable io.github.pipefunk.zerotier
+omarchy plugin remove io.github.pipefunk.zerotier        # if installed with `omarchy plugin add`
+rm ~/.config/omarchy/plugins/io.github.pipefunk.zerotier  # if you symlinked the folder
+
+# Optional: remove the auth token copy created by install-token.sh
+rm ~/.zeroTierOneAuthToken
+```
+
+This only removes the plugin. ZeroTier itself (`zerotier-one`) and the networks you joined are not touched;
+leave a network with `zerotier-cli leave <network id>` or from the plugin's popup.
 
 ## Requirements and notes
 
