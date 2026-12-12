@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // ZeroTier popup: node status, joined networks (status, IPs), join / leave.
@@ -18,7 +19,7 @@ Panel {
     readonly property var barIdentity: hostWidget || root
 
     readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
-    readonly property color fg: Color.popups.text
+    readonly property color fg: Commons.Color.popups.text
     readonly property color muted: Util.alpha(fg, 0.55)
 
     // ---- model ------------------------------------------------------------
@@ -37,9 +38,34 @@ Panel {
     }
     readonly property bool connected: errorText === "" && nodeStatus !== "OFFLINE" && okCount > 0
     readonly property string summary: {
-        if (errorText !== "") return "ZeroTier: unavailable";
-        if (networks.length === 0) return "ZeroTier: " + nodeStatus.toLowerCase() + ", no networks";
-        return "ZeroTier: " + okCount + "/" + networks.length + " networks connected";
+        if (errorText !== "") return strings.t("summary.unavailable");
+        if (networks.length === 0) return strings.t("summary.noNetworks").arg(nodeStatusLabel());
+        return strings.t("summary.connected").arg(okCount).arg(networks.length);
+    }
+
+    // Error kind from ingest(): "", "notInstalled", "token", "service", "other".
+    property string errorKind: ""
+
+    Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+
+    function nodeStatusLabel() {
+        if (nodeStatus === "ONLINE") return strings.t("node.status.online");
+        if (nodeStatus === "OFFLINE") return strings.t("node.status.offline");
+        if (nodeStatus === "TUNNELED") return strings.t("node.status.tunneled");
+        return nodeStatus.toLowerCase();
+    }
+    // Raw zerotier-cli output is untrusted: it is only ever shown as plain text.
+    readonly property string errorTitle: {
+        if (errorKind === "notInstalled") return strings.t("error.notInstalled");
+        if (errorKind === "token") return strings.t("error.token");
+        if (errorKind === "service") return strings.t("error.service");
+        return errorText;
+    }
+    readonly property string errorHint: {
+        if (errorKind === "notInstalled") return strings.t("error.notInstalled.hint");
+        if (errorKind === "token") return strings.t("error.token.hint");
+        if (errorKind === "service") return strings.t("error.service.hint");
+        return strings.t("error.other.hint");
     }
 
     function open() { controller.show(); refresh(); }
@@ -67,16 +93,26 @@ Panel {
             var info = JSON.parse(parts[0]);
             var nets = JSON.parse(parts[1]);
             root.nodeId = info.address || "";
-            root.nodeStatus = info.online === true ? "ONLINE" : (info.online === false || !info.online) ? "OFFLINE" : String(info.online);
+            root.nodeStatus = !info.online ? "OFFLINE" : (info.tcpFallbackActive === true ? "TUNNELED" : "ONLINE");
             root.version = info.version || "";
             nets.sort(function (a, b) { return (a.name || a.id).localeCompare(b.name || b.id); });
             root.networks = nets;
             root.errorText = "";
+            root.errorKind = "";
         } catch (e) {
-            var msg = out.trim();
+            var msg = out.trim().substring(0, 400);
             root.networks = [];
             root.nodeStatus = "";
-            root.errorText = msg !== "" ? msg : "No response from zerotier-cli";
+            if (msg === "") {
+                root.errorText = strings.t("error.noResponse");
+                root.errorKind = "other";
+            } else {
+                root.errorText = msg;
+                if (/zerotier-cli.*(not found|no such file)/i.test(msg)) root.errorKind = "notInstalled";
+                else if (/authtoken|authentication token|auth token/i.test(msg)) root.errorKind = "token";
+                else if (/error connecting|connection refused|9993/i.test(msg)) root.errorKind = "service";
+                else root.errorKind = "other";
+            }
         }
     }
 
@@ -89,29 +125,33 @@ Panel {
     }
 
     function copy(text) {
-        Quickshell.execDetached(["wl-copy", text]);
-        flash("Copied " + text);
+        if (copyProc.running) return;
+        copyProc.pendingText = text;
+        copyProc.command = ["sh", "-c", 'command -v wl-copy >/dev/null 2>&1 && exec wl-copy -- "$1"', "sh", text];
+        copyProc.running = true;
     }
 
     function statusColor(s, enabled) {
         if (enabled === false) return root.muted;
-        if (s === "OK") return Color.accent;
+        if (s === "OK") return Commons.Color.accent;
         if (s === "ACCESS_DENIED" || s === "NOT_FOUND" || s === "PORT_ERROR" || s === "CLIENT_TOO_OLD")
-            return Color.urgent;
+            return Commons.Color.urgent;
         return root.muted;
     }
     function statusLabel(s, enabled) {
-        if (enabled === false) return "Disconnected";
-        if (s === "OK") return "Connected";
-        if (s === "REQUESTING_CONFIGURATION") return "Requesting…";
-        if (s === "ACCESS_DENIED") return "Not authorized";
-        if (s === "NOT_FOUND") return "Not found";
+        if (enabled === false) return strings.t("network.status.disconnected");
+        if (s === "OK") return strings.t("network.status.connected");
+        if (s === "REQUESTING_CONFIGURATION") return strings.t("network.status.requesting");
+        if (s === "ACCESS_DENIED") return strings.t("network.status.denied");
+        if (s === "NOT_FOUND") return strings.t("network.status.notFound");
         return s;
     }
     function ipOnly(a) { var i = a.indexOf("/"); return i < 0 ? a : a.substring(0, i); }
 
     Timer {
-        interval: Math.max(3, +root.setting("refreshIntervalSec", 15)) * 1000
+        // Poll at the configured rate while the popup is open; when it is closed
+        // only keep the bar icon fresh, at no faster than every 30 s.
+        interval: Math.max(root.opened ? 3 : 30, +root.setting("refreshIntervalSec", 15)) * 1000
         running: true
         repeat: true
         triggeredOnStart: true
@@ -126,14 +166,22 @@ Panel {
     }
 
     Process {
+        id: copyProc
+        property string pendingText: ""
+        onExited: function (code) {
+            root.flash(code === 0 ? strings.t("flash.copied").arg(pendingText) : strings.t("flash.noClipboard"));
+        }
+    }
+
+    Process {
         id: actionProc
         property string note: ""
         stdout: StdioCollector { id: actionOut; waitForEnd: true }
         onExited: function (code) {
             root.busy = false;
             var res = actionOut.text.trim();
-            if (code !== 0 || res.indexOf("200") < 0 && res.indexOf("OK") < 0 && res.indexOf("{") < 0)
-                root.flash(res !== "" ? res : "Failed");
+            if (code !== 0)
+                root.flash(res !== "" ? res.substring(0, 200) : strings.t("flash.failed"));
             else
                 root.flash(note);
             root.refresh();
@@ -178,6 +226,7 @@ Panel {
                         Row {
                             spacing: Style.space(6)
                             Text {
+                                textFormat: Text.PlainText
                                 text: "ZeroTier"
                                 color: root.fg
                                 font.family: root.fontFamily
@@ -187,15 +236,17 @@ Panel {
                             Text {
                                 anchors.baseline: parent.children[0].baseline
                                 visible: root.nodeStatus !== ""
-                                text: "— " + root.nodeStatus.toLowerCase()
-                                color: root.nodeStatus === "OFFLINE" ? Color.urgent : root.muted
+                                textFormat: Text.PlainText
+                                text: "— " + root.nodeStatusLabel()
+                                color: root.nodeStatus === "OFFLINE" ? Commons.Color.urgent : root.muted
                                 font.family: root.fontFamily
                                 font.pixelSize: Style.font.caption
                             }
                         }
                         Text {
                             visible: root.nodeId !== ""
-                            text: "Node " + root.nodeId + (root.version !== "" ? "  ·  v" + root.version : "")
+                            textFormat: Text.PlainText
+                            text: strings.t("node.line").arg(root.nodeId) + (root.version !== "" ? "  ·  " + strings.t("node.version").arg(root.version) : "")
                             color: root.muted
                             font.family: root.fontFamily
                             font.pixelSize: Style.font.caption
@@ -210,7 +261,7 @@ Panel {
                         id: refreshBtn
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "Refresh"
+                        text: strings.t("refresh")
                         fontFamily: root.fontFamily
                         onClicked: root.refresh()
                     }
@@ -224,15 +275,17 @@ Panel {
                     Text {
                         width: parent.width
                         wrapMode: Text.Wrap
-                        text: root.errorText
-                        color: Color.urgent
+                        textFormat: Text.PlainText
+                        text: root.errorTitle
+                        color: Commons.Color.urgent
                         font.family: root.fontFamily
                         font.pixelSize: Style.font.bodySmall
                     }
                     Text {
                         width: parent.width
                         wrapMode: Text.Wrap
-                        text: "Is zerotier-one running, and is the auth token readable?\nRun install-token.sh from the plugin folder (once)."
+                        textFormat: Text.PlainText
+                        text: root.errorHint
                         color: root.muted
                         font.family: root.fontFamily
                         font.pixelSize: Style.font.caption
@@ -242,7 +295,8 @@ Panel {
                 // ---- networks ----
                 Text {
                     visible: root.errorText === "" && root.networks.length === 0
-                    text: "No networks joined yet."
+                    textFormat: Text.PlainText
+                    text: strings.t("networks.none")
                     color: root.muted
                     font.family: root.fontFamily
                     font.pixelSize: Style.font.bodySmall
@@ -254,6 +308,9 @@ Panel {
                     delegate: Column {
                         id: net
                         required property var modelData
+                        property bool confirmLeave: false
+                        property bool showOptions: false
+                        Timer { id: confirmTimer; interval: 4000; onTriggered: net.confirmLeave = false }
                         width: body.width
                         spacing: Style.space(3)
 
@@ -278,8 +335,9 @@ Panel {
                                         color: root.statusColor(net.modelData.status, net.modelData.allowManaged)
                                     }
                                     Text {
+                                        textFormat: Text.PlainText
                                         text: net.modelData.name && net.modelData.name !== ""
-                                            ? net.modelData.name : "(unnamed)"
+                                            ? net.modelData.name : strings.t("network.unnamed")
                                         color: root.fg
                                         font.family: root.fontFamily
                                         font.pixelSize: Style.font.body
@@ -287,6 +345,7 @@ Panel {
                                     }
                                     Text {
                                         anchors.baseline: parent.children[1].baseline
+                                        textFormat: Text.PlainText
                                         text: root.statusLabel(net.modelData.status, net.modelData.allowManaged)
                                         color: root.statusColor(net.modelData.status, net.modelData.allowManaged)
                                         font.family: root.fontFamily
@@ -294,6 +353,7 @@ Panel {
                                     }
                                 }
                                 Text {
+                                    textFormat: Text.PlainText
                                     text: net.modelData.id + "  ·  " + (net.modelData.type || "")
                                         + (net.modelData.portDeviceName ? "  ·  " + net.modelData.portDeviceName : "")
                                     color: root.muted
@@ -308,12 +368,24 @@ Panel {
                             }
                         }
 
+                        Text {
+                            visible: net.modelData.status === "OK" && net.modelData.allowManaged !== false
+                                && (net.modelData.assignedAddresses || []).length === 0
+                            leftPadding: Style.space(14)
+                            textFormat: Text.PlainText
+                            text: strings.t("network.noIp")
+                            color: root.muted
+                            font.family: root.fontFamily
+                            font.pixelSize: Style.font.bodySmall
+                        }
+
                         Repeater {
                             model: net.modelData.assignedAddresses || []
                             delegate: Text {
                                 required property string modelData
                                 leftPadding: Style.space(14)
-                                text: modelData + "   (click to copy)"
+                                textFormat: Text.PlainText
+                                text: strings.t("address.copyHint").arg(modelData)
                                 color: root.fg
                                 font.family: root.fontFamily
                                 font.pixelSize: Style.font.bodySmall
@@ -321,6 +393,35 @@ Panel {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: root.copy(root.ipOnly(parent.modelData))
+                                }
+                            }
+                        }
+
+                        // Same four per-network switches as the Windows client.
+                        Column {
+                            width: parent.width
+                            visible: net.showOptions
+                            spacing: Style.space(2)
+                            Repeater {
+                                model: [
+                                    { key: "allowManaged", label: "opt.managed" },
+                                    { key: "allowGlobal", label: "opt.global" },
+                                    { key: "allowDefault", label: "opt.default" },
+                                    { key: "allowDNS", label: "opt.dns" }
+                                ]
+                                delegate: Toggle {
+                                    required property var modelData
+                                    width: parent.width
+                                    label: strings.t(modelData.label)
+                                    titleSize: Style.font.bodySmall
+                                    fontFamily: root.fontFamily
+                                    checked: net.modelData[modelData.key] === true
+                                    onClicked: {
+                                        if (root.busy) return;
+                                        var on = net.modelData[modelData.key] !== true;
+                                        root.runAction(["set", net.modelData.id, modelData.key + "=" + (on ? "1" : "0")],
+                                            strings.t("flash.updated").arg(net.modelData.id));
+                                    }
                                 }
                             }
                         }
@@ -333,20 +434,34 @@ Panel {
                                 anchors.right: parent.right
                                 spacing: Style.space(6)
                                 Button {
-                                    text: net.modelData.allowManaged === false ? "Connect" : "Disconnect"
+                                    text: strings.t("button.options")
+                                    fontFamily: root.fontFamily
+                                    onClicked: net.showOptions = !net.showOptions
+                                }
+                                Button {
+                                    text: net.modelData.allowManaged === false ? strings.t("button.connect") : strings.t("button.disconnect")
                                     fontFamily: root.fontFamily
                                     enabled: !root.busy
                                     onClicked: {
                                         var on = net.modelData.allowManaged === false;
                                         root.runAction(["set", net.modelData.id, "allowManaged=" + (on ? "1" : "0")],
-                                            (on ? "Connected " : "Disconnected ") + net.modelData.id);
+                                            strings.t(on ? "flash.connected" : "flash.disconnected").arg(net.modelData.id));
                                     }
                                 }
                                 Button {
-                                    text: "Leave"
+                                    text: net.confirmLeave ? strings.t("button.leaveConfirm") : strings.t("button.leave")
                                     fontFamily: root.fontFamily
                                     enabled: !root.busy
-                                    onClicked: root.runAction(["leave", net.modelData.id], "Left " + net.modelData.id)
+                                    onClicked: {
+                                        if (!net.confirmLeave) {
+                                            net.confirmLeave = true;
+                                            confirmTimer.restart();
+                                            return;
+                                        }
+                                        net.confirmLeave = false;
+                                        confirmTimer.stop();
+                                        root.runAction(["leave", net.modelData.id], strings.t("flash.left").arg(net.modelData.id));
+                                    }
                                 }
                             }
                         }
@@ -366,7 +481,7 @@ Panel {
                     TextField {
                         id: joinField
                         width: parent.width - joinBtn.width - parent.spacing
-                        placeholderText: "Network ID (16 hex digits)"
+                        placeholderText: strings.t("join.placeholder")
                         font.family: root.fontFamily
                         maximumLength: 16
                         validator: RegularExpressionValidator { regularExpression: /[0-9a-fA-F]{0,16}/ }
@@ -376,12 +491,12 @@ Panel {
                     Button {
                         id: joinBtn
                         anchors.verticalCenter: joinField.verticalCenter
-                        text: "Join"
+                        text: strings.t("button.join")
                         fontFamily: root.fontFamily
                         enabled: !root.busy && joinField.text.length === 16
                         onClicked: {
                             if (joinField.text.length !== 16) return;
-                            root.runAction(["join", joinField.text.toLowerCase()], "Joined " + joinField.text);
+                            root.runAction(["join", joinField.text.toLowerCase()], strings.t("flash.joined").arg(joinField.text));
                             joinField.text = "";
                         }
                     }
@@ -390,9 +505,10 @@ Panel {
                 Text {
                     width: parent.width
                     visible: root.flashText !== ""
+                    textFormat: Text.PlainText
                     text: root.flashText
                     wrapMode: Text.Wrap
-                    color: Color.accent
+                    color: Commons.Color.accent
                     font.family: root.fontFamily
                     font.pixelSize: Style.font.caption
                 }

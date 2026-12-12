@@ -6,7 +6,9 @@ Bar widget that shows your ZeroTier node and networks, like the Windows tray cli
 - Popup: node ID and status, every joined network with its status and assigned IPs
 - Click an IP, network ID or node ID to copy it (needs `wl-clipboard`)
 - Join a network by ID, leave a network, or disconnect without leaving (`allowManaged=0`: keeps the network joined but stops applying its IPs and routes)
-- Auto-refresh (default 15 s, configurable) and on open; `r` refreshes
+- Auto-refresh (default 15 s, configurable) and on open; `r` refreshes. While the popup is closed it polls no faster than every 30 s, only to keep the bar icon current
+- Leaving a network asks for a second click to confirm
+- English and Spanish (`i18n/`); other languages fall back to English
 
 ## Install
 
@@ -15,7 +17,7 @@ Bar widget that shows your ZeroTier node and networks, like the Windows tray cli
 ./install-token.sh
 
 # 2. Install the plugin
-omarchy plugin add https://github.com/<you>/ZerotierOmarchyPlugin.git   # or symlink this folder:
+omarchy plugin add https://github.com/pipefunk/ZerotierOmarchyPlugin.git   # or symlink this folder:
 ln -s "$PWD" ~/.config/omarchy/plugins/felipe.zerotier
 
 omarchy-shell shell rescanPlugins
@@ -27,3 +29,15 @@ The plugin folder name must match the id in `manifest.json` (`felipe.zerotier`).
 
 If you use a custom bar plugin (e.g. `felipe.bar`), add `{ "id": "felipe.zerotier" }`
 to its layout in `~/.config/omarchy/shell.json` if `omarchy bar move` doesn't apply.
+
+## Requirements and notes
+
+- `zerotier-one` installed and running (`sudo systemctl enable --now zerotier-one`).
+- `wl-clipboard` for the copy actions.
+- `install-token.sh` copies the ZeroTier auth token (root-owned) to `~/.zeroTierOneAuthToken`.
+  Any process running as your user can then control the local ZeroTier node, so only do this on a machine you trust.
+- To add a language, copy `i18n/en.json` to `i18n/<code>.json` and translate the values.
+
+## License
+
+MIT, see `LICENSE`.
