@@ -1,5 +1,9 @@
 # ZeroTier for the Omarchy bar
 
+![ZeroTier popup (mockup with sample data)](preview.png)
+
+*Mockup with sample data; your own networks and addresses appear in the real popup.*
+
 Bar widget that shows your ZeroTier node and networks, like the Windows tray client:
 
 - Icon in the bar (dimmed when offline / no network connected), tooltip with a summary
