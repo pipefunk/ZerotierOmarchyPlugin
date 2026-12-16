@@ -58,6 +58,7 @@ Panel {
         if (errorKind === "notInstalled") return strings.t("error.notInstalled");
         if (errorKind === "token") return strings.t("error.token");
         if (errorKind === "service") return strings.t("error.service");
+        if (errorKind === "timeout") return strings.t("error.timeout");
         return errorText;
     }
     readonly property string errorHint: {
@@ -76,8 +77,20 @@ Panel {
         return false;
     }
 
+    // Bounds for every ZeroTier process: output is capped at the source (head -c),
+    // `timeout` ends a hung zerotier-cli, and the watchdogs below clear the busy
+    // state even if a process never starts.
     function refresh() {
-        if (!readProc.running) readProc.running = true;
+        if (readProc.running) return;
+        readWatch.restart();
+        readProc.running = true;
+    }
+    function readTimedOut() {
+        readProc.running = false;
+        root.networks = [];
+        root.nodeStatus = "";
+        root.errorText = strings.t("error.timeout");
+        root.errorKind = "timeout";
     }
 
     function flash(msg) {
@@ -110,10 +123,16 @@ Panel {
     }
 
     function ingest(out) {
+        readWatch.stop();
+        var failMsg = out;
         try {
-            if (out.length > 262144) throw new Error(out.substring(0, 400));
-            var parts = out.split("\n---\n");
-            if (parts.length < 2) throw new Error(out);
+            if (out.length > 400000) throw new Error("too large");
+            // Output layout: <info>\n@@ztp@@\n<networks>\n@@ztp@@\n<info exit> <networks exit>
+            var parts = out.split("\n@@ztp@@\n");
+            if (parts.length !== 3) throw new Error("bad output");
+            var codes = parts[2].trim().split(" ");
+            if (codes[0] !== "0") { failMsg = parts[0]; throw new Error("info failed"); }
+            if (codes[1] !== "0") { failMsg = parts[1]; throw new Error("listnetworks failed"); }
             var info = JSON.parse(parts[0]);
             var raw = JSON.parse(parts[1]);
             if (!info || typeof info !== "object" || !Array.isArray(raw)) throw new Error(out);
@@ -130,7 +149,7 @@ Panel {
             root.errorText = "";
             root.errorKind = "";
         } catch (e) {
-            var msg = out.trim().substring(0, 400);
+            var msg = failMsg.trim().substring(0, 400);
             root.networks = [];
             root.nodeStatus = "";
             if (msg === "") {
@@ -150,14 +169,16 @@ Panel {
         if (actionProc.running) return;
         root.busy = true;
         actionProc.note = note;
-        actionProc.command = ["zerotier-cli"].concat(args);
+        actionProc.command = ["bash", "-c",
+            'set -o pipefail; timeout 10 zerotier-cli "$@" 2>&1 | head -c 4096', "bash"].concat(args);
+        actionWatch.restart();
         actionProc.running = true;
     }
 
     function copy(text) {
         if (copyProc.running) return;
         copyProc.pendingText = text;
-        copyProc.command = ["sh", "-c", 'command -v wl-copy >/dev/null 2>&1 && exec wl-copy -- "$1"', "sh", text];
+        copyProc.command = ["sh", "-c", 'command -v wl-copy >/dev/null 2>&1 && exec timeout 3 wl-copy -- "$1"', "sh", text];
         copyProc.running = true;
     }
 
@@ -191,8 +212,25 @@ Panel {
 
     Process {
         id: readProc
-        command: ["sh", "-c", "zerotier-cli -j info 2>&1; echo; echo ---; zerotier-cli -j listnetworks 2>&1"]
+        command: ["bash", "-c",
+            "set -o pipefail\n" +
+            "a=$(timeout 5 zerotier-cli -j info 2>&1 | head -c 16384); ra=$?\n" +
+            "b=$(timeout 5 zerotier-cli -j listnetworks 2>&1 | head -c 262144); rb=$?\n" +
+            "printf '%s\\n@@ztp@@\\n%s\\n@@ztp@@\\n%s %s\\n' \"$a\" \"$b\" \"$ra\" \"$rb\""]
         stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.ingest(text) }
+    }
+
+    // Watchdogs: a process that hangs or never starts must not leave the popup busy.
+    Timer { id: readWatch; interval: 14000; onTriggered: root.readTimedOut() }
+    Timer {
+        id: actionWatch
+        interval: 13000
+        onTriggered: {
+            actionProc.running = false;
+            root.busy = false;
+            root.flash(strings.t("error.timeout"));
+            root.refresh();
+        }
     }
 
     Process {
@@ -208,6 +246,7 @@ Panel {
         property string note: ""
         stdout: StdioCollector { id: actionOut; waitForEnd: true }
         onExited: function (code) {
+            actionWatch.stop();
             root.busy = false;
             var res = actionOut.text.trim();
             if (code !== 0)

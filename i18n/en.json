@@ -43,5 +43,6 @@
   "opt.default": "Allow default route override",
   "opt.dns": "Allow DNS configuration",
   "button.options": "Options",
-  "flash.updated": "Updated %1"
+  "flash.updated": "Updated %1",
+  "error.timeout": "zerotier-cli did not respond in time."
 }

@@ -38,6 +38,7 @@ to its layout in `~/.config/omarchy/shell.json` if `omarchy bar move` doesn't ap
 
 - Everything shown comes from `zerotier-cli -j` and is validated and size-limited first (network IDs must be 16 hex digits, names are truncated, at most 32 networks); all text is rendered as plain text.
 - Commands are run as argument lists, never through a shell string, except the fixed `zerotier-cli` queries.
+- Every `zerotier-cli` call has a deadline (`timeout`: 5 s per query, 10 s per action) and capped output (`head -c`); a refresh is only used if both queries exit 0, and watchdog timers clear the busy state if a process hangs or fails to start.
 - The only network access is the local ZeroTier service; the plugin makes no internet requests.
 
 ## Uninstall

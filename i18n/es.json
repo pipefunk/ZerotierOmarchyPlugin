@@ -43,5 +43,6 @@
   "opt.default": "Permitir sobrescribir la ruta por defecto",
   "opt.dns": "Permitir configuración DNS",
   "button.options": "Opciones",
-  "flash.updated": "Actualizada %1"
+  "flash.updated": "Actualizada %1",
+  "error.timeout": "zerotier-cli no respondió a tiempo."
 }
