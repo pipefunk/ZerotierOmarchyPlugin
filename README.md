@@ -6,10 +6,10 @@
 
 Bar widget that shows your ZeroTier node and networks, like the Windows tray client:
 
-- Icon in the bar (dimmed when offline / no network connected), tooltip with a summary
+- Icon in the bar (dimmed when the node is offline or no network has managed IPs active), tooltip with a summary
 - Popup: node ID and status, every joined network with its status and assigned IPs
 - Click an IP, network ID or node ID to copy it (needs `wl-clipboard`)
-- Join a network by ID, leave a network, or disconnect without leaving (`allowManaged=0`: keeps the network joined but stops applying its IPs and routes)
+- Join a network by ID or leave it. "Disable managed IPs" sets `allowManaged=0`: the network stays joined and its interface stays up, but the IPs and routes assigned by the network are no longer applied. It does **not** disconnect the interface or block traffic on addresses you configured manually; use "Leave" for that
 - Auto-refresh (default 15 s, configurable) and on open; `r` refreshes. While the popup is closed it polls no faster than every 30 s, only to keep the bar icon current
 - Leaving a network asks for a second click to confirm
 - English and Spanish (`i18n/`); other languages fall back to English
