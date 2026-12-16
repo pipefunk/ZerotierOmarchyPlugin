@@ -34,6 +34,12 @@ The plugin folder name must match the id in `manifest.json` (`io.github.pipefunk
 If you use a custom bar plugin (e.g. `yourname.bar`), add `{ "id": "io.github.pipefunk.zerotier" }`
 to its layout in `~/.config/omarchy/shell.json` if `omarchy bar move` doesn't apply.
 
+## Security
+
+- Everything shown comes from `zerotier-cli -j` and is validated and size-limited first (network IDs must be 16 hex digits, names are truncated, at most 32 networks); all text is rendered as plain text.
+- Commands are run as argument lists, never through a shell string, except the fixed `zerotier-cli` queries.
+- The only network access is the local ZeroTier service; the plugin makes no internet requests.
+
 ## Uninstall
 
 ```bash
@@ -42,7 +48,7 @@ omarchy plugin remove io.github.pipefunk.zerotier        # if installed with `om
 rm ~/.config/omarchy/plugins/io.github.pipefunk.zerotier  # if you symlinked the folder
 
 # Optional: remove the auth token copy created by install-token.sh
-rm ~/.zeroTierOneAuthToken
+./install-token.sh --remove   # or: rm ~/.zeroTierOneAuthToken
 ```
 
 This only removes the plugin. ZeroTier itself (`zerotier-one`) and the networks you joined are not touched;
@@ -52,7 +58,7 @@ leave a network with `zerotier-cli leave <network id>` or from the plugin's popu
 
 - `zerotier-one` installed and running (`sudo systemctl enable --now zerotier-one`).
 - `wl-clipboard` for the copy actions.
-- `install-token.sh` copies the ZeroTier auth token (root-owned) to `~/.zeroTierOneAuthToken`.
+- `install-token.sh` asks for confirmation, then copies the ZeroTier auth token (root-owned) to `~/.zeroTierOneAuthToken`.
   Any process running as your user can then control the local ZeroTier node, so only do this on a machine you trust.
 - To add a language, copy `i18n/en.json` to `i18n/<code>.json` and translate the values.
 

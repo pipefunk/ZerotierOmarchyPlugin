@@ -1,5 +1,4 @@
 import QtQuick
-import Quickshell
 import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
@@ -86,15 +85,46 @@ Panel {
         flashTimer.restart();
     }
 
+    // zerotier-cli output is untrusted input: keep only well-formed, bounded
+    // values before anything reaches the UI or a command line.
+    function str(v, max) { return typeof v === "string" ? v.substring(0, max) : ""; }
+    function sanitizeNetwork(n) {
+        if (!n || typeof n !== "object" || !/^[0-9a-f]{16}$/.test(n.id || "")) return null;
+        var addrs = [];
+        var raw = Array.isArray(n.assignedAddresses) ? n.assignedAddresses : [];
+        for (var i = 0; i < raw.length && addrs.length < 8; i++)
+            if (typeof raw[i] === "string" && /^[0-9a-fA-F:.]{2,45}\/[0-9]{1,3}$/.test(raw[i])) addrs.push(raw[i]);
+        var dev = str(n.portDeviceName, 32);
+        return {
+            id: n.id,
+            name: str(n.name, 64),
+            status: str(n.status, 32),
+            type: str(n.type, 16),
+            portDeviceName: /^[A-Za-z0-9._-]*$/.test(dev) ? dev : "",
+            assignedAddresses: addrs,
+            allowManaged: n.allowManaged !== false,
+            allowGlobal: n.allowGlobal === true,
+            allowDefault: n.allowDefault === true,
+            allowDNS: n.allowDNS === true
+        };
+    }
+
     function ingest(out) {
-        var parts = out.split("\n---\n");
         try {
+            if (out.length > 262144) throw new Error(out.substring(0, 400));
+            var parts = out.split("\n---\n");
             if (parts.length < 2) throw new Error(out);
             var info = JSON.parse(parts[0]);
-            var nets = JSON.parse(parts[1]);
-            root.nodeId = info.address || "";
+            var raw = JSON.parse(parts[1]);
+            if (!info || typeof info !== "object" || !Array.isArray(raw)) throw new Error(out);
+            var nets = [];
+            for (var i = 0; i < raw.length && nets.length < 32; i++) {
+                var n = sanitizeNetwork(raw[i]);
+                if (n) nets.push(n);
+            }
+            root.nodeId = /^[0-9a-f]{10}$/.test(info.address || "") ? info.address : "";
             root.nodeStatus = !info.online ? "OFFLINE" : (info.tcpFallbackActive === true ? "TUNNELED" : "ONLINE");
-            root.version = info.version || "";
+            root.version = /^[0-9A-Za-z.-]{1,24}$/.test(info.version || "") ? info.version : "";
             nets.sort(function (a, b) { return (a.name || a.id).localeCompare(b.name || b.id); });
             root.networks = nets;
             root.errorText = "";
